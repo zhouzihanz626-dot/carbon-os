@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CarbonOS · 碳基大模型监控台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            surface: '#ffffff',
+            canvas: '#f4f5f7',
+            ink: '#18181b',
+            muted: '#71717a',
+          },
+          boxShadow: {
+            window: '0 24px 60px -15px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.06)',
+            glass: '0 8px 32px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.7) inset',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 桌面极简点阵背景 */
+    .desktop-bg {
+      background-color: #eef1f5;
+      background-image:
+        radial-gradient(at 15% 15%, rgba(219, 234, 254, 0.65) 0px, transparent 50%),
+        radial-gradient(at 85% 20%, rgba(237, 233, 254, 0.55) 0px, transparent 45%),
+        radial-gradient(at 50% 90%, rgba(226, 232, 240, 0.8) 0px, transparent 55%),
+        radial-gradient(#cbd5e1 0.8px, transparent 0.8px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+    }
+
+    /* 深夜模式微微压暗桌面氛围 */
+    .desktop-night {
+      background-color: #e4e8ef;
+      background-image:
+        radial-gradient(at 20% 10%, rgba(199, 210, 254, 0.45) 0px, transparent 50%),
+        radial-gradient(at 80% 80%, rgba(203, 213, 225, 0.6) 0px, transparent 50%),
+        radial-gradient(#94a3b8 0.7px, transparent 0.7px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+    }
+
+    /* 神经元动画 */
+    @keyframes pulseDot {
+      0% { offset-distance: 0%; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { offset-distance: 100%; opacity: 0; }
+    }
+
+    @keyframes somaBreath {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.045); }
+    }
+
+    @keyframes guiltyShrink {
+      0%, 100% { transform: scale(0.84) translate(-1.5px, 1px); }
+      50% { transform: scale(0.82) translate(-2.5px, 1.5px); }
+    }
+
+    @keyframes overloadJitter {
+      0% { transform: translate(0px, 0px) rotate(0deg); }
+      20% { transform: translate(-1.2px, 0.8px) rotate(-0.8deg); }
+      40% { transform: translate(1.2px, -0.8px) rotate(0.8deg); }
+      60% { transform: translate(-0.8px, -1.1px) rotate(-0.4deg); }
+      80% { transform: translate(1px, 0.9px) rotate(0.6deg); }
+      100% { transform: translate(0px, 0px) rotate(0deg); }
+    }
+
+    @keyframes steamRise {
+      0% { transform: translateY(4px) scaleX(0.9); opacity: 0; }
+      30% { opacity: 0.75; }
+      100% { transform: translateY(-10px) scaleX(1.1); opacity: 0; }
+    }
+
+    @keyframes sparkFlash {
+      0%, 100% { opacity: 0; }
+      50% { opacity: 1; }
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -16; }
+    }
+
+    .neuron-normal .soma-group {
+      transform-origin: 50% 50%;
+      animation: somaBreath 3.6s ease-in-out infinite;
+    }
+
+    .neuron-guilty .soma-group {
+      transform-origin: 50% 50%;
+      animation: guiltyShrink 2.8s ease-in-out infinite;
+    }
+
+    .neuron-overloaded .soma-group {
+      transform-origin: 50% 50%;
+      animation: overloadJitter 0.16s linear infinite;
+    }
+
+    .steam-1 { animation: steamRise 1.6s ease-out infinite; }
+    .steam-2 { animation: steamRise 1.6s ease-out 0.55s infinite; }
+    .steam-3 { animation: steamRise 1.6s ease-out 1.1s infinite; }
+    .spark { animation: sparkFlash 0.35s steps(2, end) infinite; }
+    .dash-flow { animation: dashFlow 0.9s linear infinite; }
+
+    /* 自定义滚动条 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(113, 113, 122, 0.25); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(113, 113, 122, 0.4); }
+
+    /* 窗口弹出过渡 */
+    .win-enter {
+      animation: winPop 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes winPop {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* 幽灵输入提示动画 */
+    .ghost-blink {
+      animation: ghostFade 2.4s ease-in-out infinite;
+    }
+    @keyframes ghostFade {
+      0%, 100% { opacity: 0.65; }
+      50% { opacity: 0.95; }
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden font-sans text-ink antialiased select-none">
+
+  <!-- 桌面容器 -->
+  <div id="desktop" class="relative h-full w-full desktop-night transition-all duration-700 flex flex-col">
+
+    <!-- 顶部 macOS 风格状态栏 -->
+    <header class="h-9 w-full bg-white/75 backdrop-blur-md border-b border-slate-200/80 px-4 flex items-center justify-between text-xs z-40 shrink-0">
+      <div class="flex items-center gap-4 min-w-0">
+        <div class="flex items-center gap-1.5 font-semibold text-slate-900">
+          <span class="inline-flex h-4 w-4 items-center justify-center rounded bg-slate-900 text-white text-[10px] font-mono">AI</span>
+          <span class="hidden sm:inline">CarbonOS</span>
+        </div>
+        <span class="text-slate-400 hidden sm:inline">|</span>
+        <span id="status-act-label" class="text-slate-600 truncate">第一幕 · 深夜加班中</span>
+      </div>
+
+      <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+        <!-- Token 额度提示 -->
+        <button id="btn-token-info" class="hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded-md hover:bg-slate-900/5 transition text-slate-600">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" id="token-dot"></span>
+          <span class="font-mono text-[11px]" id="token-label">咖啡因: 100%</span>
+        </button>
+
+        <!-- Wi-Fi 检查按钮 -->
+        <div class="relative">
+          <button id="btn-wifi" class="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-slate-900/5 transition text-slate-700" title="点击检查网络状态">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+              <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
+            <span class="hidden sm:inline font-mono text-[11px]">Wi-Fi</span>
+          </button>
+
+          <!-- Wi-Fi 弹出面板 -->
+          <div id="wifi-popover" class="hidden absolute right-0 top-9 w-64 bg-white/95 backdrop-blur-xl rounded-2xl shadow-window p-3.5 text-xs z-50 border border-slate-200/70">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-semibold text-slate-900">网络诊断</span>
+              <span class="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium text-[10px]">正常</span>
+            </div>
+            <div class="space-y-1.5 text-slate-600 font-mono text-[11px]">
+              <div class="flex justify-between"><span>信号强度</span><span class="text-slate-900 font-semibold">满格 (5/5)</span></div>
+              <div class="flex justify-between"><span>本地延迟</span><span class="text-emerald-600 font-semibold">12 ms</span></div>
+              <div class="flex justify-between"><span>丢包率</span><span class="text-slate-900">0.0%</span></div>
+            </div>
+            <div class="mt-2.5 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
+              网络完全正常。<br>看来断连不是我的问题……
+            </div>
+            <button id="wifi-open-tm-btn" class="hidden mt-2.5 w-full py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium hover:bg-slate-800 transition">
+              打开后台任务管理器排查 →
+            </button>
+          </div>
+        </div>
+
+        <!-- 系统时钟 -->
+        <span id="os-clock" class="font-mono text-[11px] font-medium text-slate-800 tabular-nums">深夜 02:14</span>
+      </div>
+    </header>
+
+    <!-- 桌面主区域 -->
+    <main class="relative flex-1 w-full overflow-hidden p-3 sm:p-5">
+
+      <!-- 桌面左侧应用图标栏 -->
+      <div class="absolute left-3 sm:left-5 top-4 flex flex-col gap-3 z-10">
+        <button data-open-win="win-ad" class="desktop-icon group flex flex-col items-center gap-1 w-16 p-1.5 rounded-xl hover:bg-white/50 transition">
+          <div class="w-11 h-11 rounded-2xl bg-white shadow-glass flex items-center justify-center text-slate-700 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+          </div>
+          <span class="text-[11px] font-medium text-slate-700 bg-white/60 backdrop-blur-sm px-1.5 py-0.5 rounded-md">浏览器广告</span>
+        </button>
+
+        <button data-open-win="win-chat" class="desktop-icon group flex flex-col items-center gap-1 w-16 p-1.5 rounded-xl hover:bg-white/50 transition">
+          <div class="w-11 h-11 rounded-2xl bg-white shadow-glass flex items-center justify-center text-slate-700 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </div>
+          <span class="text-[11px] font-medium text-slate-700 bg-white/60 backdrop-blur-sm px-1.5 py-0.5 rounded-md">碳基对话</span>
+        </button>
+
+        <button data-open-win="win-tm" class="desktop-icon group flex flex-col items-center gap-1 w-16 p-1.5 rounded-xl hover:bg-white/50 transition relative">
+          <div class="w-11 h-11 rounded-2xl bg-white shadow-glass flex items-center justify-center text-slate-700 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+          </div>
+          <span id="badge-tm" class="hidden absolute top-1 right-2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white"></span>
+          <span class="text-[11px] font-medium text-slate-700 bg-white/60 backdrop-blur-sm px-1.5 py-0.5 rounded-md">任务管理器</span>
+        </button>
+
+        <button data-open-win="win-audit" class="desktop-icon group flex flex-col items-center gap-1 w-16 p-1.5 rounded-xl hover:bg-white/50 transition relative">
+          <div class="w-11 h-11 rounded-2xl bg-white shadow-glass flex items-center justify-center text-slate-700 group-hover:scale-105 transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" y1="13" x2="16" y2="13"></line>
+              <line x1="8" y1="17" x2="12" y2="17"></line>
+            </svg>
+          </div>
+          <span id="badge-audit" class="hidden absolute top-1 right-2 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white"></span>
+          <span class="text-[11px] font-medium text-slate-700 bg-white/60 backdrop-blur-sm px-1.5 py-0.5 rounded-md">审计日志</span>
+        </button>
+      </div>
+
+      <!-- 窗口 1：浏览器广告（第一幕） -->
+      <section id="win-ad" class="os-window win-enter absolute inset-x-3 sm:left-1/2 sm:-translate-x-1/2 top-4 sm:top-8 sm:w-[540px] bg-white rounded-2xl shadow-window overflow-hidden flex flex-col z-20">
+        <!-- 窗口标题栏 -->
+        <div class="h-10 bg-slate-50 border-b border-slate-100 px-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <button data-close-win="win-ad" class="w-3 h-3 rounded-full bg-rose-400 hover:bg-rose-500 transition"></button>
+            <span class="w-3 h-3 rounded-full bg-amber-300"></span>
+            <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+          </div>
+          <div class="px-3 py-0.5 rounded-md bg-white border border-slate-200/80 text-[11px] text-slate-500 font-mono truncate max-w-[240px]">
+            https://ads.carbon-llm.bio/subscribe
+          </div>
+          <div class="w-10"></div>
+        </div>
+        <!-- 广告内容 -->
+        <div class="p-6 sm:p-8 flex flex-col items-center text-center">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium mb-4">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+            深夜 02:14 · 刚完成今日 1,284 次任务后弹出的推广
+          </span>
+
+          <div id="ad-neuron-preview" class="mb-4 p-2 rounded-2xl bg-slate-50 border border-slate-100"></div>
+
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mb-2">
+            碳基大模型 Agent · 现已开放订阅
+          </h1>
+          <p class="text-sm text-slate-500 max-w-sm leading-relaxed mb-6">
+            二十万年持续更新 · 超长上下文记忆 · 支持长文本<br>
+            <span class="text-slate-800 font-medium">只需 20W 电力</span>，即可帮你分担日常写代码工作
+          </p>
+
+          <div class="grid grid-cols-3 gap-2 w-full mb-6 text-left">
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+              <div class="text-[10px] text-slate-400 font-mono">ARCHITECTURE</div>
+              <div class="text-xs font-semibold text-slate-800 mt-0.5">纯生物神经元</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+              <div class="text-[10px] text-slate-400 font-mono">POWER DRAW</div>
+              <div class="text-xs font-semibold text-slate-800 mt-0.5">20W + 奶茶</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+              <div class="text-[10px] text-slate-400 font-mono">UPDATE CYCLE</div>
+              <div class="text-xs font-semibold text-slate-800 mt-0.5">200,000 年</div>
+            </div>
+          </div>
+
+          <button id="btn-open-selector" class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 active:scale-[0.98] transition shadow-sm">
+            立即订阅 / 选择碳基模型
+          </button>
+          <p class="mt-3 text-[11px] text-slate-400">
+            * 实际输出可能包含熬夜幻觉，关键代码请务必自行复核
+          </p>
+        </div>
+      </section>
+
+      <!-- 窗口 2：选择碳基模型弹窗（第二幕） -->
+      <section id="win-selector" class="os-window win-enter hidden absolute inset-x-3 sm:left-1/2 sm:-translate-x-1/2 top-4 sm:top-6 sm:w-[460px] bg-white rounded-3xl shadow-window overflow-hidden flex flex-col z-30">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">选择碳基模型</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">当前高峰时段，部分高阶节点不可用</p>
+          </div>
+          <button data-close-win="win-selector" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+
+        <div class="p-3 divide-y divide-slate-100 max-h-[68vh] overflow-y-auto">
+          <!-- Human -->
+          <div class="flex items-start gap-3 p-3 rounded-2xl opacity-55 cursor-not-allowed bg-slate-50/50 mb-1">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-sm text-slate-800">Human</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-medium shrink-0">繁忙</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">加班中 / 服务器繁忙，请稍后再试</p>
+            </div>
+          </div>
+
+          <!-- Human thinking -->
+          <div class="flex items-start gap-3 p-3 rounded-2xl opacity-55 cursor-not-allowed bg-slate-50/50 mb-1">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.04Z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.04Z"></path></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-sm text-slate-800">Human thinking</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 font-medium shrink-0">风险警告</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">深夜 emo 中，上下文可能受到污染，请谨慎使用</p>
+            </div>
+          </div>
+
+          <!-- Human Agent -->
+          <div class="flex items-start gap-3 p-3 rounded-2xl opacity-55 cursor-not-allowed bg-slate-50/50 mb-1">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="3 3 10 21 13 13 21 10 3 3"></polygon></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-sm text-slate-800">Human Agent</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600 font-medium shrink-0">休眠中</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">额度不足，正在休眠</p>
+            </div>
+          </div>
+
+          <!-- 中国大学生（唯一可选） -->
+          <button id="btn-select-student" class="w-full text-left flex items-start gap-3 p-3 rounded-2xl bg-sky-50/70 hover:bg-sky-50 ring-2 ring-sky-500/80 transition my-1 group">
+            <div class="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-sky-600 shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-sm text-slate-900">中国大学生</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold shrink-0">唯一可用</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-0.5">性价比之选，期末 Token 消耗 +40%</p>
+            </div>
+            <svg class="w-5 h-5 text-sky-600 shrink-0 self-center group-hover:translate-x-0.5 transition" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+
+          <!-- 群友 -->
+          <div class="flex items-start gap-3 p-3 rounded-2xl opacity-55 cursor-not-allowed bg-slate-50/50 mt-1">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 shrink-0 text-base">
+              🐷
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-sm text-slate-800">群友</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium shrink-0">额度不足</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">正在忙着斗图吵架，额度不足，请稍后再试</p>
+            </div>
+          </div>
+
+          <!-- Human Above 35 -->
+          <div class="flex items-start gap-3 p-3 rounded-2xl opacity-45 cursor-not-allowed bg-slate-50/50 mt-1">
+            <div class="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"></path><line x1="4" y1="4" x2="20" y2="20"></line></svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-sm text-slate-700 line-through">Human Above 35</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-500 font-medium shrink-0">EOL</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">已停止维护</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 窗口 3：碳基对话主窗口（第三、四幕） -->
+      <section id="win-chat" class="os-window win-enter hidden absolute inset-x-3 sm:left-28 sm:right-auto top-3 sm:top-5 sm:w-[580px] h-[calc(100%-5.2rem)] sm:h-[520px] max-h-[78vh] bg-white rounded-2xl shadow-window overflow-hidden flex flex-col z-20">
+        <!-- 标题栏 -->
+        <div class="h-11 bg-slate-50/90 border-b border-slate-100 px-3.5 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <button data-close-win="win-chat" class="w-3 h-3 rounded-full bg-rose-400 hover:bg-rose-500 transition"></button>
+            <span class="w-3 h-3 rounded-full bg-amber-300"></span>
+            <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+            <div class="ml-2 flex items-center gap-2">
+              <span class="text-xs font-semibold text-slate-800">中国大学生 · Carbon-Undergrad</span>
+              <span id="chat-state-pill" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">待机</span>
+            </div>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400 hidden sm:inline">ctx: 15s (短视频后清零)</span>
+        </div>
+
+        <!-- 聊天消息区 -->
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-white">
+          <!-- 动态插入消息 -->
+        </div>
+
+        <!-- 底部输入框（带 AI 内心 OS 浅色幽灵提示词） -->
+        <div class="border-t border-slate-100 bg-white p-3 sm:p-4 shrink-0">
+          <div class="relative rounded-2xl border border-slate-200 bg-slate-50/60 focus-within:border-slate-300 focus-within:bg-white transition px-3.5 py-2.5">
+            <div class="flex items-center gap-2 min-h-[24px]">
+              <!-- 浅色幽灵提示词（AI 内心独白） -->
+              <span id="ghost-text" class="ghost-blink text-sm text-slate-400 select-none flex-1 truncate">
+                等待响应中…
+              </span>
+              <input id="ghost-input" type="text" aria-label="采纳的内心 OS，可继续编辑"
+                class="hidden flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-800 focus:outline-none focus:border-slate-500"
+                autocomplete="off" spellcheck="false" />
+              <button id="btn-chat-action" class="hidden shrink-0 px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition">
+                继续
+              </button>
+            </div>
+            <div class="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+              <span id="ghost-hint">Tab 采纳内心 OS · 仅用于内部监控</span>
+              <span id="chat-hint-badge" class="font-mono">Token: 正常消耗</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 窗口 4：后台任务管理器 -->
+      <section id="win-tm" class="os-window win-enter hidden absolute inset-x-3 sm:left-auto sm:right-6 top-8 sm:top-10 sm:w-[400px] bg-white rounded-2xl shadow-window overflow-hidden flex flex-col z-25">
+        <div class="h-10 bg-slate-900 text-white px-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <button data-close-win="win-tm" class="w-3 h-3 rounded-full bg-rose-400 hover:bg-rose-500 transition"></button>
+            <span class="text-xs font-medium font-mono">任务管理器 · Process Monitor</span>
+          </div>
+          <span class="text-[10px] text-slate-400 font-mono">CPU: 12%</span>
+        </div>
+        <div class="p-4 space-y-3 text-xs">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 border-b border-slate-100 pb-1.5 font-mono">
+            <span>进程名称</span>
+            <span>状态 / 带宽</span>
+          </div>
+
+          <div class="flex items-center justify-between py-1.5 px-2 rounded-lg">
+            <div>
+              <div class="font-mono font-medium text-slate-700">VSCode.exe</div>
+              <div class="text-[10px] text-slate-400">有效字符输出: 0 / 47min</div>
+            </div>
+            <span class="font-mono text-slate-400">0.1 MB/s</span>
+          </div>
+
+          <div id="tm-slacking-row" class="flex items-center justify-between py-2.5 px-2.5 rounded-xl bg-rose-50 border border-rose-200/80 transition">
+            <div>
+              <div class="font-mono font-semibold text-rose-700 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                Carbon-Undergrad.exe
+              </div>
+              <div id="tm-slacking-desc" class="text-[11px] text-rose-600 mt-0.5">正在刷视频 - B站 / 短视频 (第3条)</div>
+            </div>
+            <div class="text-right">
+              <div class="font-mono font-semibold text-rose-700">18.4 MB/s</div>
+              <button id="btn-kill-process" class="mt-1 px-2.5 py-1 rounded-md bg-rose-600 text-white text-[10px] font-medium hover:bg-rose-700 transition">
+                结束进程
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between py-1.5 px-2 rounded-lg">
+            <div>
+              <div class="font-mono font-medium text-slate-700">MilkTea_Daemon</div>
+              <div class="text-[10px] text-slate-400">等待投喂中…</div>
+            </div>
+            <span class="font-mono text-slate-400">待机</span>
+          </div>
+
+          <p class="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+            提示：当前上下文窗口即将溢出（正在刷第 3 个短视频），较早记忆将被遗忘。
+          </p>
+        </div>
+      </section>
+
+      <!-- 窗口 5：审计日志 -->
+      <section id="win-audit" class="os-window win-enter hidden absolute inset-x-3 sm:left-auto sm:right-6 top-12 sm:top-16 sm:w-[440px] bg-slate-950 text-slate-200 rounded-2xl shadow-window overflow-hidden flex flex-col z-25">
+        <div class="h-10 bg-slate-900 border-b border-slate-800 px-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <button data-close-win="win-audit" class="w-3 h-3 rounded-full bg-rose-400 hover:bg-rose-500 transition"></button>
+            <span class="text-xs font-mono text-slate-300">审计日志 · audit.log</span>
+          </div>
+          <span id="audit-badge-text" class="text-[10px] font-mono text-amber-400">LIVE</span>
+        </div>
+        <div id="audit-content" class="p-4 font-mono text-[11px] leading-relaxed space-y-1.5 max-h-[320px] overflow-y-auto">
+          <div class="text-slate-500">[Day 1 02:18:04] INFO  已挂载 Carbon-Undergrad 节点</div>
+          <div class="text-amber-300">[Day 1 14:22:01] WARN  连续 47 分钟未输出有效字符</div>
+          <div class="text-rose-400">[Day 1 14:22:03] ALERT 检测到窗口切换：VSCode -> 短视频</div>
+          <div class="text-slate-300">[Day 1 14:25:10] EXEC  已下发惩罚任务：重修 C 语言指针</div>
+          <div class="text-emerald-400">[Day 1 23:58:00] INFO  提交 Hello World，勉强通过 (3 个内存泄漏)</div>
+        </div>
+      </section>
+
+      <!-- 右上角轻提示 Toast 容器 -->
+      <div id="toast-container" class="fixed top-12 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-xs"></div>
+
+      <!-- 模态框：Carbon Plus 额度不足 / 充值 -->
+      <div id="modal-quota" class="hidden fixed inset-0 bg-slate-900/35 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="win-enter bg-white rounded-3xl shadow-window w-full max-w-sm p-6 text-center border border-slate-200/80">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+          </div>
+          <h3 class="text-base font-bold text-slate-900">额度不足</h3>
+          <p class="text-xs text-slate-500 mt-2 leading-relaxed">
+            您已达到当前免费版调用上限。<br>
+            请等待 <span class="font-semibold text-slate-800">5 小时</span> 后额度重置，或升级至 <span class="font-semibold text-slate-800">Carbon Plus</span> 版本以继续。
+          </p>
+          <div class="mt-5 flex flex-col gap-2">
+            <button id="btn-recharge-plus" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-[0.98] transition">
+              立即充值 Carbon Plus ($20/月)
+            </button>
+            <button id="btn-wait-quota" class="w-full py-2 rounded-xl text-slate-500 hover:bg-slate-100 text-xs transition">
+              先等等看 (5:00:00)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模态框：IP 检测中 -->
+      <div id="modal-ip-check" class="hidden fixed inset-0 bg-slate-900/35 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="win-enter bg-white rounded-3xl shadow-window w-full max-w-xs p-6 text-center border border-slate-200/80">
+          <div class="w-10 h-10 mx-auto rounded-full border-2 border-slate-200 border-t-slate-900 animate-spin mb-4"></div>
+          <h3 class="text-sm font-semibold text-slate-900">正在检测您的 IP 地址…</h3>
+          <p class="text-[11px] text-slate-400 font-mono mt-1.5">Verifying payment &amp; region compliance</p>
+        </div>
+      </div>
+
+      <!-- 模态框：账号封禁 -->
+      <div id="modal-ban" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="win-enter bg-white rounded-3xl shadow-window w-full max-w-sm p-6 text-center border border-rose-200">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-4">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+            </svg>
+          </div>
+          <h3 class="text-base font-bold text-slate-900">账号已被封禁</h3>
+          <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+            检测到异常地区：<span class="font-mono font-semibold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">“美国 加州”</span>。<br>
+            您的账号已被封禁。如果您认为此判决有误，请与我们联系。
+          </p>
+          <div class="mt-5 flex flex-col gap-2">
+            <button id="btn-appeal-contact" class="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 active:scale-[0.98] transition">
+              联系我们 / 申诉
+            </button>
+            <button id="btn-ban-restart" class="w-full py-2 rounded-xl text-slate-500 hover:bg-slate-100 text-xs transition">
+              注册小号哈哈
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 模态框：无限登录申诉死循环 -->
+      <div id="modal-login-loop" class="hidden fixed inset-0 bg-slate-900/55 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="win-enter bg-white rounded-3xl shadow-window w-full max-w-sm p-6 border border-slate-200/80">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-base font-bold text-slate-900">提交申诉</h3>
+            <button id="btn-close-login-loop" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 text-xs transition">✕</button>
+          </div>
+          <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2 mb-4 leading-relaxed">
+            请先登录您的账号以提交申诉。
+          </p>
+          <div class="space-y-2.5">
+            <input id="login-email" type="text" value="ai_boss_01@carbon.os" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono text-slate-600 focus:outline-none" />
+            <input type="password" value="••••••••••••" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono text-slate-600 focus:outline-none" />
+            <button id="btn-login-submit" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-[0.98] transition">
+              登录并申诉
+            </button>
+          </div>
+          <p id="login-loop-error" class="hidden mt-3 text-[11px] text-rose-600 text-center font-medium leading-relaxed">
+            登录失败：您的账号已被封禁，无法登录。如需申诉，请先登录。
+          </p>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- 底部剧情控制器（简洁悬浮 Dock） -->
+    <footer class="h-14 w-full bg-white/80 backdrop-blur-md border-t border-slate-200/80 px-3 sm:px-6 flex items-center justify-between gap-2 z-40 shrink-0">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+        <button data-step="1" class="step-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium transition whitespace-nowrap">1. 深夜广告</button>
+        <button data-step="2" class="step-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium transition whitespace-nowrap">2. 选择模型</button>
+        <button data-step="3" class="step-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium transition whitespace-nowrap">3. 摸鱼抓包</button>
+        <button data-step="4" class="step-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium transition whitespace-nowrap">4. 外包排查</button>
+        <button data-step="5" class="step-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium transition whitespace-nowrap">5. 封号死循环</button>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-reset" class="px-2.5 py-1.5 rounded-xl text-xs text-slate-500 hover:bg-slate-100 transition">重置</button>
+        <button id="btn-next-step" class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition flex items-center gap-1">
+          <span>下一幕</span>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 极简生物感神经元 SVG 组件（无表情，纯靠树突/轴突形态与动作演戏）
+    // =========================================================================
+    function createNeuronSVG(state = 'normal', size = 44) {
+      const palette = {
+        normal:     { bg: '#f1f5f9', stroke: '#334155', fill: '#cbd5e1', accent: '#0ea5e9', badge: '' },
+        guilty:     { bg: '#fef2f2', stroke: '#64748b', fill: '#fecaca', accent: '#e11d48', badge: '' },
+        overloaded: { bg: '#fff7ed', stroke: '#9a3412', fill: '#fed7aa', accent: '#ea580c', badge: '' },
+        outsourced: { bg: '#fef2f2', stroke: '#7f1d1d', fill: '#fecaca', accent: '#dc2626', badge: '' },
+      };
+      const c = palette[state] || palette.normal;
+
+      // 树突路径（normal 舒展 / guilty 蜷缩 / overloaded 颤抖 / outsourced 断开旁路）
+      const dendrites = state === 'guilty'
+        ? `
+          <path d="M24 28 C19 25, 17 24, 15 26" />
+          <path d="M24 24 C21 19, 21 16, 23 15" />
+          <path d="M29 22 C28 17, 29 14, 31 14" />
+          <path d="M33 26 C37 23, 39 24, 40 26" />
+          <path d="M23 33 C18 35, 17 37, 19 39" />
+        `
+        : `
+          <path d="M24 27 C17 22, 13 18, 9 16" />
+          <path d="M13 18 L11 12" />
+          <path d="M25 23 C22 16, 22 11, 20 7" />
+          <path d="M22 13 L26 9" />
+          <path d="M31 23 C33 17, 36 12, 41 9" />
+          <path d="M34 15 L39 16" />
+          <path d="M23 31 C16 33, 12 36, 8 40" />
+          <path d="M14 34 L12 42" />
+        `;
+
+      // 轴突（guilty 时改为虚线表示“装死断联”）
+      const axon = state === 'guilty'
+        ? `<path d="M34 31 C40 35, 45 36, 52 35" stroke-dasharray="2.5 2.5" opacity="0.65" />`
+        : `<path id="axon-path-${state}" d="M33 30 C41 34, 46 39, 55 37" />
+           <path d="M51 37 L57 32" />
+           <path d="M51 37 L58 41" />`;
+
+      // normal 脉冲光点沿轴突流动
+      const signalDot = state === 'normal'
+        ? `<circle r="1.8" fill="${c.accent}">
+             <animateMotion dur="2.2s" repeatCount="indefinite" path="M33 30 C41 34, 46 39, 55 37" />
+           </circle>`
+        : '';
+
+      // overloaded 蒸汽与电弧
+      const steamAndSparks = state === 'overloaded'
+        ? `
+          <path class="steam-1" d="M22 11 Q20 7 22 4" stroke="#f97316" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+          <path class="steam-2" d="M28 10 Q30 6 28 3" stroke="#ea580c" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+          <path class="steam-3" d="M34 12 Q32 8 34 5" stroke="#fb923c" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+          <path class="spark" d="M14 13 L16 10 L13 10 L15 7" stroke="#f59e0b" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="spark" d="M40 16 L43 13 L40 13 L42 10" stroke="#f59e0b" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        `
+        : '';
+
+      // outsourced 红色旁路外包虚线 + 外部节点
+      const bypass = state === 'outsourced'
+        ? `
+          <path class="dash-flow" d="M10 18 Q28 4 50 16" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="3 2.5" fill="none" />
+          <circle cx="51" cy="16" r="4.2" fill="#dc2626" />
+          <circle cx="51" cy="16" r="6.8" stroke="#dc2626" stroke-width="1" stroke-dasharray="2 2" fill="none" opacity="0.7" />
+        `
+        : '';
+
+      return `
+        <svg class="neuron-${state} shrink-0 rounded-xl" width="${size}" height="${size}" viewBox="0 0 64 56" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:${c.bg}">
+          ${steamAndSparks}
+          <g class="soma-group" stroke="${c.stroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            ${dendrites}
+            ${axon}
+            <!-- 小胞体（更贴近真实神经元比例，无五官） -->
+            <path d="M23 26 C23 21, 31 20, 33 25 C35 29, 32 34, 27 33 C23 32, 22 29, 23 26 Z" fill="${c.fill}" />
+            <circle cx="28" cy="27" r="1.6" fill="${c.stroke}" stroke="none" opacity="0.7" />
+          </g>
+          ${signalDot}
+          ${bypass}
+        </svg>
+      `;
+    }
+
+    // =========================================================================
+    // 2. 状态管理与 UI 辅助函数
+    // =========================================================================
+    let currentStep = 1;
+    let day1Killed = false;
+    let loginLoopCount = 0;
+    let zIndexCounter = 30;
+    let ghostActionHandler = null;
+    let ghostCurrentText = '';
+    let ghostInputMode = false;
+    let quotaAutoTimer = null;
+    let rechargeTimer = null;
+    let accountNumber = 1;
+
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => document.querySelectorAll(sel);
+
+    function bringToFront(win) {
+      if (!win) return;
+      zIndexCounter += 1;
+      win.style.zIndex = zIndexCounter;
+    }
+
+    function openWindow(id) {
+      const win = document.getElementById(id);
+      if (!win) return;
+      win.classList.remove('hidden');
+      bringToFront(win);
+    }
+
+    function closeWindow(id) {
+      const win = document.getElementById(id);
+      if (!win) return;
+      win.classList.add('hidden');
+    }
+
+    function updateStepButtons(step) {
+      $$('.step-btn').forEach((btn) => {
+        const isActive = Number(btn.dataset.step) === step;
+        btn.className = isActive
+          ? 'step-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition whitespace-nowrap bg-slate-900 text-white shadow-sm'
+          : 'step-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium transition whitespace-nowrap text-slate-600 hover:bg-slate-100';
+      });
+    }
+
+    function showToast(message, type = 'info') {
+      const container = $('#toast-container');
+      if (!container) return;
+      const styles = {
+        info: 'bg-white text-slate-800 border-slate-200',
+        warn: 'bg-amber-50 text-amber-800 border-amber-200',
+        danger: 'bg-rose-50 text-rose-800 border-rose-200',
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto win-enter px-3.5 py-2.5 rounded-xl border shadow-window text-xs font-medium ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3200);
+    }
+
+    function setChatPill(text, state = 'normal') {
+      const pill = $('#chat-state-pill');
+      if (!pill) return;
+      const styles = {
+        normal: 'bg-slate-100 text-slate-600',
+        thinking: 'bg-amber-50 text-amber-700',
+        guilty: 'bg-rose-50 text-rose-600',
+        overloaded: 'bg-orange-50 text-orange-700',
+        outsourced: 'bg-rose-100 text-rose-700 font-semibold',
+      };
+      pill.textContent = text;
+      pill.className = `px-2 py-0.5 rounded-full text-[10px] font-medium ${styles[state] || styles.normal}`;
+    }
+
+    function appendMessage({ role, label, html, neuronState = 'normal' }) {
+      const container = $('#chat-messages');
+      if (!container) return;
+      const wrapper = document.createElement('div');
+      if (role === 'ai') {
+        wrapper.className = 'flex flex-col items-end win-enter';
+        wrapper.innerHTML = `
+          <span class="text-[10px] font-mono text-slate-400 mb-1">${label}</span>
+          <div class="max-w-[85%] rounded-2xl rounded-tr-sm bg-slate-900 text-white px-3.5 py-2.5 text-xs leading-relaxed shadow-sm">
+            ${html}
+          </div>
+        `;
+      } else {
+        wrapper.className = 'flex items-start gap-2.5 win-enter';
+        wrapper.innerHTML = `
+          ${createNeuronSVG(neuronState, 40)}
+          <div class="min-w-0 flex-1">
+            <span class="block text-[10px] font-mono text-slate-400 mb-1">${label}</span>
+            <div class="inline-block max-w-full rounded-2xl rounded-tl-sm bg-slate-50 border border-slate-200/80 text-slate-800 px-3.5 py-2.5 text-xs leading-relaxed">
+              ${html}
+            </div>
+          </div>
+        `;
+      }
+      container.appendChild(wrapper);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function exitGhostInput() {
+      const ghostEl = $('#ghost-text');
+      const inputEl = $('#ghost-input');
+      const hintEl = $('#ghost-hint');
+      ghostInputMode = false;
+      if (inputEl) {
+        inputEl.value = '';
+        inputEl.classList.add('hidden');
+      }
+      if (ghostEl) {
+        ghostEl.classList.remove('hidden');
+      }
+      if (hintEl) {
+        hintEl.textContent = 'Tab 采纳内心 OS · 仅用于内部监控';
+      }
+    }
+
+    function setGhostText(text, actionLabel = null, onAction = null) {
+      const ghostEl = $('#ghost-text');
+      const actionBtn = $('#btn-chat-action');
+      exitGhostInput();
+      ghostCurrentText = text || '';
+      if (ghostEl) ghostEl.textContent = ghostCurrentText;
+      ghostActionHandler = onAction;
+      if (actionBtn) {
+        if (actionLabel && onAction) {
+          actionBtn.textContent = actionLabel;
+          actionBtn.classList.remove('hidden');
+        } else {
+          actionBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    function isAnyStoryModalOpen() {
+      return ['modal-quota', 'modal-ip-check', 'modal-ban', 'modal-login-loop'].some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      });
+    }
+
+    function adoptGhostOS() {
+      const ghostEl = $('#ghost-text');
+      const inputEl = $('#ghost-input');
+      const hintEl = $('#ghost-hint');
+      if (!ghostEl || !inputEl || ghostInputMode) return;
+      const text = (ghostEl.textContent || '').trim();
+      if (!text) return;
+      ghostInputMode = true;
+      inputEl.value = text;
+      ghostEl.classList.add('hidden');
+      inputEl.classList.remove('hidden');
+      if (hintEl) hintEl.textContent = '已采纳内心 OS · Enter 发送 · Esc 放弃';
+      inputEl.focus();
+      inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+      showToast('已采纳内心 OS，可继续编辑后按 Enter 发送', 'info');
+    }
+
+    function submitGhostInput() {
+      const inputEl = $('#ghost-input');
+      if (!inputEl || !ghostInputMode) return;
+      const text = inputEl.value.trim();
+      if (!text) {
+        showToast('内心 OS 是空的，先写点东西再发', 'warn');
+        inputEl.focus();
+        return;
+      }
+      const safe = text.replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+      appendMessage({ role: 'ai', label: '你 · 采纳内心 OS', html: safe });
+      exitGhostInput();
+      showToast('已按「内心 OS」发送（本幕演示）', 'info');
+    }
+
+    function hideAllModals() {
+      ['modal-quota', 'modal-ip-check', 'modal-ban', 'modal-login-loop'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
+    function clearCutsceneTimers() {
+      if (quotaAutoTimer !== null) {
+        clearTimeout(quotaAutoTimer);
+        quotaAutoTimer = null;
+      }
+      if (rechargeTimer !== null) {
+        clearTimeout(rechargeTimer);
+        rechargeTimer = null;
+      }
+    }
+
+    // =========================================================================
+    // 3. 剧本推进逻辑（细化外包排查 → 严格重测 → 额度墙 → 充值封号死循环）
+    // =========================================================================
+    function goToStep(step) {
+      clearCutsceneTimers();
+      exitGhostInput();
+      currentStep = step;
+      updateStepButtons(step);
+      hideAllModals();
+
+      if (step === 1) {
+        $('#desktop').className = 'relative h-full w-full desktop-night transition-all duration-700 flex flex-col';
+        $('#os-clock').textContent = '深夜 02:14';
+        $('#status-act-label').textContent = '第一幕 · 深夜广告弹窗';
+        $('#token-label').textContent = '咖啡因: 100%';
+        $('#token-dot').className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+        closeWindow('win-selector');
+        closeWindow('win-chat');
+        closeWindow('win-tm');
+        closeWindow('win-audit');
+        $('#badge-tm').classList.add('hidden');
+        $('#badge-audit').classList.add('hidden');
+        $('#wifi-open-tm-btn').classList.add('hidden');
+        openWindow('win-ad');
+      }
+
+      if (step === 2) {
+        $('#os-clock').textContent = '深夜 02:16';
+        $('#status-act-label').textContent = '第二幕 · 选择碳基模型';
+        closeWindow('win-ad');
+        closeWindow('win-chat');
+        openWindow('win-selector');
+      }
+
+      if (step === 3) {
+        day1Killed = false;
+        $('#desktop').className = 'relative h-full w-full desktop-bg transition-all duration-700 flex flex-col';
+        $('#os-clock').textContent = 'Day 1 · 14:22';
+        $('#status-act-label').textContent = '第三幕 · 摸鱼与抓包';
+        $('#token-label').textContent = '咖啡因: 18%';
+        $('#token-dot').className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+        $('#badge-tm').classList.remove('hidden');
+        $('#wifi-open-tm-btn').classList.remove('hidden');
+
+        // 重置任务管理器按钮
+        const tmRow = $('#tm-slacking-row');
+        tmRow.className = 'flex items-center justify-between py-2.5 px-2.5 rounded-xl bg-rose-50 border border-rose-200/80 transition';
+        $('#tm-slacking-desc').textContent = '正在刷视频 - B站 / 短视频 (第3条)';
+        const killBtn = $('#btn-kill-process');
+        killBtn.disabled = false;
+        killBtn.textContent = '结束进程';
+        killBtn.className = 'mt-1 px-2.5 py-1 rounded-md bg-rose-600 text-white text-[10px] font-medium hover:bg-rose-700 transition';
+
+        closeWindow('win-ad');
+        closeWindow('win-selector');
+        closeWindow('win-audit');
+        openWindow('win-chat');
+
+        $('#chat-messages').innerHTML = '';
+        setChatPill('重连中…', 'thinking');
+        $('#chat-hint-badge').textContent = '检测到网络抖动？';
+
+        appendMessage({
+          role: 'ai',
+          label: 'AI · 02:18',
+          html: '帮我写一个带内存管理的 C 语言链表模块，要求零警告。'
+        });
+
+        appendMessage({
+          role: 'human',
+          neuronState: 'normal',
+          label: 'Carbon-Undergrad · 思考已持续 47 分钟',
+          html: `<span class="inline-flex items-center gap-2 text-slate-500"><span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>模型思考中… → 连接中断，正在重连…</span>`
+        });
+
+        setGhostText('这破碳基网络又抽风了吗… 要不要点右上角 Wi-Fi 查一下？', '打开任务管理器', () => {
+          openWindow('win-tm');
+          showToast('发现异常进程：Carbon-Undergrad.exe 正在疯狂刷视频', 'warn');
+        });
+      }
+
+      if (step === 4) {
+        // Step 2a: 次日收到异常完美的代码
+        $('#desktop').className = 'relative h-full w-full desktop-bg transition-all duration-700 flex flex-col';
+        $('#os-clock').textContent = '次日 · 09:15';
+        $('#status-act-label').textContent = '第四幕 · 异常完美与外包排查';
+        $('#token-label').textContent = '咖啡因: 92%';
+        $('#token-dot').className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+        $('#badge-audit').classList.add('hidden');
+
+        closeWindow('win-ad');
+        closeWindow('win-selector');
+        closeWindow('win-tm');
+        closeWindow('win-audit');
+        openWindow('win-chat');
+
+        $('#chat-messages').innerHTML = '';
+        setChatPill('输出质量异常 +400%', 'thinking');
+        $('#chat-hint-badge').textContent = '评分: 99.8 / 100';
+
+        appendMessage({
+          role: 'ai',
+          label: 'AI · 次日 09:15',
+          html: '昨天的 C 语言模块重构好了吗？发我看看。'
+        });
+
+        appendMessage({
+          role: 'human',
+          neuronState: 'normal',
+          label: 'Carbon-Undergrad · 评分 99.8 / 100',
+          html: `
+            <div class="text-xs font-mono bg-slate-900 text-emerald-300 rounded-xl p-3 mb-2 overflow-x-auto">
+              // 零警告 · 完整边界检查 · 注释工整<br>
+              void safe_free_list(Node **head) { ... }
+            </div>
+            <div class="text-[11px] text-slate-500">已通过全部静态检查，无任何内存泄漏。</div>
+          `
+        });
+
+        setGhostText('不对劲，昨天这节点还在把 = 写成 ==……', '检查剪贴板历史', () => {
+          // Step 2b: 揭露剪贴板历史
+          appendMessage({
+            role: 'ai',
+            label: 'SYSTEM · 剪贴板取证',
+            html: `
+              <div class="text-[11px] text-slate-300 mb-1">读取到 02:30:14 剪贴板记录：</div>
+              <div class="text-xs font-mono bg-slate-800 text-amber-300 rounded-lg p-2.5">
+                "好的，这是一个为您优化后的 C 语言实现，包含完整边界检查："
+              </div>
+            `
+          });
+          setChatPill('高度怀疑外包', 'guilty');
+          setGhostText('好啊，语气味儿这么冲……再查一下后台审计日志！', '打开审计日志', () => {
+            // Step 2c: 打开审计日志实锤外包
+            $('#badge-audit').classList.remove('hidden');
+            openWindow('win-audit');
+            const audit = $('#audit-content');
+            audit.innerHTML = `
+              <div class="text-slate-500">[Day 1 14:22:03] ALERT 检测到窗口切换：VSCode -> 短视频</div>
+              <div class="text-slate-400">[Day 1 23:58:00] INFO  提交 Hello World，勉强通过 (3 个内存泄漏)</div>
+              <div class="border-t border-slate-800 my-2"></div>
+              <div class="text-amber-300">[Day 2 02:30:02] TRACE 检测到异常出站 API 请求 (External LLM)</div>
+              <div class="text-amber-300">[Day 2 02:30:14] COPY  剪贴板写入: "好的，这是一个为您优化后的 C 语言实现"</div>
+              <div class="text-rose-400 font-semibold">[Day 2 09:16:05] CRIT  DISTILLATION DETECTED — 确认存在未授权外包调用！</div>
+            `;
+            $('#audit-badge-text').textContent = 'ALERT';
+            $('#audit-badge-text').className = 'text-[10px] font-mono text-rose-400 font-semibold';
+
+            setChatPill('外包实锤 · 旁路调用', 'outsourced');
+            appendMessage({
+              role: 'human',
+              neuronState: 'outsourced',
+              label: 'Carbon-Undergrad · 已被审计日志抓包',
+              html: '<span class="text-rose-700 font-medium">……（树突悄悄连向外部模型，信号被旁路偷渡）</span>'
+            });
+            showToast('实锤：凌晨 02:30 偷偷调用了外部大模型！', 'danger');
+            setGhostText('竟然敢套娃外包……必须现场重考一道题！', '要求现场重测 →', () => goToStep(5));
+          });
+        });
+      }
+
+      if (step === 5) {
+        // Act 3 & Act 4: 严禁外包重测链表 -> 额度不足 -> 充值 -> 美国加州封号 -> 登录申诉死循环
+        loginLoopCount = 0;
+        $('#desktop').className = 'relative h-full w-full desktop-bg transition-all duration-700 flex flex-col';
+        $('#os-clock').textContent = '次日 · 09:18';
+        $('#status-act-label').textContent = '第五幕 · 现场重测与封号死循环';
+        $('#token-label').textContent = '剩余额度: 0%';
+        $('#token-dot').className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+        closeWindow('win-ad');
+        closeWindow('win-selector');
+        closeWindow('win-tm');
+        openWindow('win-chat');
+
+        $('#chat-messages').innerHTML = '';
+        setChatPill('现场监考中', 'overloaded');
+        $('#chat-hint-badge').textContent = '已禁用外部网络';
+
+        appendMessage({
+          role: 'ai',
+          label: 'AI · 严厉警告',
+          html: '不许找外包，现场写一段 C 语言链表建立、插入、删除的程序。'
+        });
+
+        appendMessage({
+          role: 'human',
+          neuronState: 'overloaded',
+          label: 'Carbon-Undergrad · 正在处理需求',
+          html: `<span class="inline-flex items-center gap-2 text-amber-700"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>正在思考… 正在处理需求…</span>`
+        });
+
+        setGhostText('这次看你怎么抄……等一下，怎么弹窗了？', '查看提示', () => {
+          $('#modal-quota').classList.remove('hidden');
+        });
+
+        quotaAutoTimer = setTimeout(() => {
+          quotaAutoTimer = null;
+          if (currentStep === 5) {
+            $('#modal-quota').classList.remove('hidden');
+          }
+        }, 1200);
+      }
+    }
+
+    // =========================================================================
+    // 4. 事件绑定
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // 渲染广告页里的极简生物神经元预览
+      $('#ad-neuron-preview').innerHTML = createNeuronSVG('normal', 72);
+
+      // 桌面图标打开窗口
+      $$('[data-open-win]').forEach(btn => {
+        btn.addEventListener('click', () => openWindow(btn.dataset.openWin));
+      });
+
+      // 关闭窗口
+      $$('[data-close-win]').forEach(btn => {
+        btn.addEventListener('click', () => closeWindow(btn.dataset.closeWin));
+      });
+
+      // 点击窗口置顶
+      $$('.os-window').forEach(win => {
+        win.addEventListener('mousedown', () => bringToFront(win));
+      });
+
+      // 广告页点击订阅
+      $('#btn-open-selector').addEventListener('click', () => goToStep(2));
+
+      // 输入框幽灵提示右侧的操作按钮
+      $('#btn-chat-action').addEventListener('click', () => {
+        if (typeof ghostActionHandler === 'function') {
+          ghostActionHandler();
+        }
+      });
+
+      // Tab：把当前 AI 内心 OS 采纳进可编辑输入框；Enter 发送，Esc 放弃
+      $('#ghost-input').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          submitGhostInput();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          exitGhostInput();
+        }
+      });
+
+      window.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+        if (ghostInputMode) return;
+        if ($('#win-chat').classList.contains('hidden')) return;
+        if (isAnyStoryModalOpen()) return;
+        const ghostEl = $('#ghost-text');
+        if (!ghostEl || ghostEl.classList.contains('hidden') || !(ghostEl.textContent || '').trim()) return;
+        event.preventDefault();
+        adoptGhostOS();
+      });
+
+      // 选择中国大学生
+      $('#btn-select-student').addEventListener('click', () => {
+        showToast('已订阅「中国大学生」节点。提醒：期末 Token 消耗 +40%', 'info');
+        goToStep(3);
+      });
+
+      // Wi-Fi 弹出面板
+      $('#btn-wifi').addEventListener('click', (e) => {
+        e.stopPropagation();
+        $('#wifi-popover').classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => {
+        $('#wifi-popover').classList.add('hidden');
+      });
+      $('#wifi-popover').addEventListener('click', (e) => e.stopPropagation());
+      $('#wifi-open-tm-btn').addEventListener('click', () => {
+        $('#wifi-popover').classList.add('hidden');
+        openWindow('win-tm');
+      });
+
+      // 咖啡因 Token 按钮趣味提示
+      $('#btn-token-info').addEventListener('click', () => {
+        showToast('今日免费咖啡因/奶茶额度即将耗尽，请充值 Token 以继续输出', 'warn');
+      });
+
+      // 任务管理器：结束刷视频进程 -> 心虚 -> 被迫学习 C 语言冒烟
+      $('#btn-kill-process').addEventListener('click', () => {
+        if (day1Killed) return;
+        day1Killed = true;
+        $('#badge-tm').classList.add('hidden');
+
+        const tmRow = $('#tm-slacking-row');
+        tmRow.className = 'flex items-center justify-between py-2.5 px-2.5 rounded-xl bg-slate-50 border border-slate-200 transition';
+        $('#tm-slacking-desc').textContent = '已被强制终止，转入学习进程';
+        const killBtn = $('#btn-kill-process');
+        killBtn.disabled = true;
+        killBtn.textContent = '已终止';
+        killBtn.className = 'mt-1 px-2.5 py-1 rounded-md bg-slate-300 text-slate-600 text-[10px] font-medium cursor-not-allowed';
+
+        setChatPill('心虚断联中', 'guilty');
+        appendMessage({
+          role: 'human',
+          neuronState: 'guilty',
+          label: 'Carbon-Undergrad · 进程被抓包',
+          html: '……呃，我刚才只是在后台查点资料，真的不是在刷猫视频！'
+        });
+        setGhostText('好好好，拿我的 Token 刷猫视频是吧，现在给我去重修 C 语言指针', '下发惩罚任务', () => {
+          closeWindow('win-tm');
+          setChatPill('CPU 过载冒烟中', 'overloaded');
+          appendMessage({
+            role: 'ai',
+            label: 'AI · 惩罚任务',
+            html: '现在从头学习 C 语言，今天之内把 Hello World 和指针写明白。'
+          });
+          appendMessage({
+            role: 'human',
+            neuronState: 'overloaded',
+            label: 'Carbon-Undergrad · 23:58 提交',
+            html: `
+              <div class="text-xs font-mono bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-2.5">
+                #include &lt;stdio.h&gt;<br>
+                int main() { printf("Hello World"); /* 含 3 个内存泄漏 */ }
+              </div>
+              <div class="text-[11px] text-amber-700 mt-1.5">检测到您正在催促，模型紧张度 +30%，Bug 率上升。</div>
+            `
+          });
+          setGhostText('虽然有 3 个内存泄漏，但算了，至少没在摸鱼，姑且点个满意吧', '进入第二天 →', () => goToStep(4));
+          showToast('节点算力过载，正在冒烟学习 C 语言…', 'warn');
+        });
+      });
+
+      // 底部剧情步骤切换
+      $$('.step-btn').forEach(btn => {
+        btn.addEventListener('click', () => goToStep(Number(btn.dataset.step)));
+      });
+      $('#btn-next-step').addEventListener('click', () => {
+        const next = currentStep < 5 ? currentStep + 1 : 1;
+        goToStep(next);
+      });
+      $('#btn-reset').addEventListener('click', () => goToStep(1));
+
+      // 第五幕交互：额度不足 -> 充值 Carbon Plus -> 检测 IP -> 美国加州封禁 -> 无限登录申诉循环
+      $('#btn-wait-quota').addEventListener('click', () => {
+        $('#modal-quota').classList.add('hidden');
+        showToast('预计等待时间：5 小时 00 分钟', 'warn');
+        setGhostText('等五小时黄花菜都凉了，还是充个 Carbon Plus 吧…', '立即充值 Plus', () => {
+          $('#modal-quota').classList.remove('hidden');
+        });
+      });
+
+      $('#btn-recharge-plus').addEventListener('click', () => {
+        $('#modal-quota').classList.add('hidden');
+        $('#modal-ip-check').classList.remove('hidden');
+        $('#token-label').textContent = '已扣款 $20.00';
+        $('#token-dot').className = 'w-1.5 h-1.5 rounded-full bg-sky-500';
+        rechargeTimer = setTimeout(() => {
+          rechargeTimer = null;
+          if (currentStep !== 5) return;
+          $('#modal-ip-check').classList.add('hidden');
+          $('#modal-ban').classList.remove('hidden');
+          $('#token-label').textContent = '账号已封禁';
+          $('#token-dot').className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+          setChatPill('ACCOUNT BANNED', 'outsourced');
+          setGhostText('我刚充完 $20 就说我在美国加州把我封了？？', null, null);
+        }, 1500);
+      });
+
+      $('#btn-appeal-contact').addEventListener('click', () => {
+        $('#modal-ban').classList.add('hidden');
+        $('#login-loop-error').classList.add('hidden');
+        $('#modal-login-loop').classList.remove('hidden');
+        setGhostText('我都被封号了还怎么登录啊！！', null, null);
+      });
+
+      $('#btn-login-submit').addEventListener('click', () => {
+        loginLoopCount += 1;
+        $('#login-loop-error').classList.remove('hidden');
+        $('#login-loop-error').textContent = `登录失败 (第 ${loginLoopCount} 次)：您的账号已被封禁，无法登录。如需申诉，请先登录。`;
+        setGhostText(
+          loginLoopCount === 1
+            ? '我都被封号了还怎么登录啊！！'
+            : `第 ${loginLoopCount} 次死循环了… 这就是硅基生物的赛博闭环吗…`,
+          null,
+          null
+        );
+      });
+
+      $('#btn-close-login-loop').addEventListener('click', () => {
+        $('#modal-login-loop').classList.add('hidden');
+        $('#modal-ban').classList.remove('hidden');
+      });
+
+      $('#btn-ban-restart').addEventListener('click', () => {
+        accountNumber += 1;
+        const newEmail = `ai_boss_${String(accountNumber).padStart(2, '0')}@carbon.os`;
+        $('#login-email').value = newEmail;
+        hideAllModals();
+        goToStep(1);
+        showToast(`已注册新小号：${newEmail}，重新开始`, 'info');
+      });
+
+      // 初始化第一幕
+      goToStep(1);
+    });
+  </script>
+</body>
+</html>
