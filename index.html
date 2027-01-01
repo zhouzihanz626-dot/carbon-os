@@ -430,12 +430,12 @@
           <div class="relative rounded-2xl border border-slate-200 bg-slate-50/60 focus-within:border-slate-300 focus-within:bg-white transition px-3.5 py-2.5">
             <div class="flex items-center gap-2 min-h-[24px]">
               <!-- 浅色幽灵提示词（AI 内心独白） -->
-              <span id="ghost-text" class="ghost-blink text-sm text-slate-400 select-none flex-1 truncate">
+              <span id="ghost-text" class="ghost-blink text-sm text-slate-400 select-none flex-1 min-w-0 whitespace-normal break-words leading-relaxed">
                 等待响应中…
               </span>
-              <input id="ghost-input" type="text" aria-label="采纳的内心 OS，可继续编辑"
-                class="hidden flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-800 focus:outline-none focus:border-slate-500"
-                autocomplete="off" spellcheck="false" />
+              <textarea id="ghost-input" rows="1" aria-label="采纳的内心 OS，可继续编辑"
+                class="hidden flex-1 min-w-0 resize-none overflow-hidden rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm leading-relaxed text-slate-800 focus:outline-none focus:border-slate-500"
+                autocomplete="off" spellcheck="false"></textarea>
               <button id="btn-chat-action" class="hidden shrink-0 px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition">
                 继续
               </button>
@@ -576,7 +576,7 @@
               联系我们 / 申诉
             </button>
             <button id="btn-ban-restart" class="w-full py-2 rounded-xl text-slate-500 hover:bg-slate-100 text-xs transition">
-              注册小号哈哈
+              注册小号
             </button>
           </div>
         </div>
@@ -815,6 +815,15 @@
       container.scrollTop = container.scrollHeight;
     }
 
+    function autoSizeGhostInput() {
+      const inputEl = $('#ghost-input');
+      if (!inputEl || inputEl.classList.contains('hidden')) return;
+      inputEl.style.height = 'auto';
+      const nextHeight = Math.min(inputEl.scrollHeight, 180);
+      inputEl.style.height = nextHeight + 'px';
+      inputEl.style.overflowY = inputEl.scrollHeight > 180 ? 'auto' : 'hidden';
+    }
+
     function exitGhostInput() {
       const ghostEl = $('#ghost-text');
       const inputEl = $('#ghost-input');
@@ -822,6 +831,8 @@
       ghostInputMode = false;
       if (inputEl) {
         inputEl.value = '';
+        inputEl.style.height = 'auto';
+        inputEl.style.overflowY = 'hidden';
         inputEl.classList.add('hidden');
       }
       if (ghostEl) {
@@ -867,6 +878,7 @@
       inputEl.value = text;
       ghostEl.classList.add('hidden');
       inputEl.classList.remove('hidden');
+      autoSizeGhostInput();
       if (hintEl) hintEl.textContent = '已采纳内心 OS · Enter 发送 · Esc 放弃';
       inputEl.focus();
       inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
@@ -1145,6 +1157,7 @@
       });
 
       // Tab：把当前 AI 内心 OS 采纳进可编辑输入框；Enter 发送，Esc 放弃
+      $('#ghost-input').addEventListener('input', autoSizeGhostInput);
       $('#ghost-input').addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
           event.preventDefault();
